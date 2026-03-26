@@ -81,8 +81,9 @@ class ProductController extends Controller
 
         // Handle image upload
         if ($request->hasFile('image')) {
-            $path = $request->file('image')->store('products', 'public');
-            $validated['image_url'] = '/storage/' . $path;
+            $disk = config('filesystems.default') === 's3' ? 's3' : 'public';
+            $path = $request->file('image')->store('products', $disk);
+            $validated['image_url'] = $disk === 's3' ? Storage::disk('s3')->url($path) : '/storage/' . $path;
         }
 
         Product::create($validated);    
@@ -141,13 +142,19 @@ class ProductController extends Controller
         // Handle image upload
         if ($request->hasFile('image')) {
             // Delete old image if exists
-            if ($product->image_url && str_starts_with($product->image_url, '/storage/')) {
-                $oldPath = str_replace('/storage/', '', $product->image_url);
-                Storage::disk('public')->delete($oldPath);
+            if ($product->image_url) {
+                if (str_starts_with($product->image_url, '/storage/')) {
+                    $oldPath = str_replace('/storage/', '', $product->image_url);
+                    Storage::disk('public')->delete($oldPath);
+                } elseif (str_contains($product->image_url, 'products/')) {
+                    $oldPath = 'products/' . \Illuminate\Support\Str::after($product->image_url, 'products/');
+                    Storage::disk('s3')->delete($oldPath);
+                }
             }
             
-            $path = $request->file('image')->store('products', 'public');
-            $validated['image_url'] = '/storage/' . $path;
+            $disk = config('filesystems.default') === 's3' ? 's3' : 'public';
+            $path = $request->file('image')->store('products', $disk);
+            $validated['image_url'] = $disk === 's3' ? Storage::disk('s3')->url($path) : '/storage/' . $path;
         }
 
         $product->update($validated);
@@ -161,9 +168,14 @@ class ProductController extends Controller
     public function destroy(Product $product)
     {
         // Delete image if exists
-        if ($product->image_url && str_starts_with($product->image_url, '/storage/')) {
-            $oldPath = str_replace('/storage/', '', $product->image_url);
-            Storage::disk('public')->delete($oldPath);
+        if ($product->image_url) {
+            if (str_starts_with($product->image_url, '/storage/')) {
+                $oldPath = str_replace('/storage/', '', $product->image_url);
+                Storage::disk('public')->delete($oldPath);
+            } elseif (str_contains($product->image_url, 'products/')) {
+                $oldPath = 'products/' . \Illuminate\Support\Str::after($product->image_url, 'products/');
+                Storage::disk('s3')->delete($oldPath);
+            }
         }
 
         $product->delete();
