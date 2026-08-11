@@ -8,7 +8,7 @@ use App\Models\Product;
 class GeminiChatbotService
 {
     private string $apiKey;
-    private string $baseUrl = 'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent';
+    private string $baseUrl = 'https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent';
 
     public function __construct()
     {
@@ -214,7 +214,8 @@ class GeminiChatbotService
                   "- Jika ditanya cara booking, jelaskan flow booking dengan jelas\n" .
                   "- Jangan menebak jika data tidak tersedia\n" .
                   "- Gunakan bahasa Indonesia yang baik dan sopan\n" .
-                  "- Sertakan harga dan info stok jika relevan";
+                  "- Sertakan harga dan info stok jika relevan\n" .
+                  "- Jika pertanyaan tidak berhubungan dengan sparepart, jawab dengan sopan bahwa kamu hanya bisa membantu seputar sparepart.";
 
         // 4. Panggil API Gemini
         $response = Http::withHeaders([
