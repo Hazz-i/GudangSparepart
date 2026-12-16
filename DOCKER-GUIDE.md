@@ -1,297 +1,83 @@
-# 🐳 Docker Management Guide - Gudang Sparepart
+# Deploy Gudang Sparepart dengan Docker Compose
 
-## 📋 Step-by-Step untuk Berbagai Skenario
+Compose menjalankan Laravel/PHP-FPM, Nginx, MySQL, dan phpMyAdmin. Aset frontend dan vendor dibangun ke image; source code tidak di-bind-mount ke container. Data MySQL, file upload, dan log Laravel disimpan pada named volume.
 
-### 🆕 1. **PERTAMA KALI SETUP** (Belum pernah jalankan)
+## Persiapan server
 
-```bash
-# Windows PowerShell
-.\docker.bat setup
+1. Pasang Docker Engine dan Docker Compose plugin di server. Arahkan DNS domain ke server dan siapkan reverse proxy/TLS jika HTTPS belum ditangani oleh platform server.
+2. Salin source code ke direktori deploy.
+3. Buat file `.env` dari `.env.example`, lalu atur setidaknya:
 
-# Linux/Mac/Zima OS
-chmod +x docker.sh
-./docker.sh setup
+```dotenv
+APP_ENV=production
+APP_DEBUG=false
+APP_URL=https://domain-anda.example
+APP_KEY=base64:... # buat dengan: docker compose run --rm app php artisan key:generate --show
+
+DB_CONNECTION=mysql
+DB_HOST=db
+DB_PORT=3306
+DB_DATABASE=gudang_spareparts
+DB_USERNAME=gudang
+DB_PASSWORD=ganti-dengan-password-kuat
+DB_ROOT_PASSWORD=ganti-dengan-password-root-kuat
+
+MAIL_MAILER=smtp
+MAIL_HOST=smtp.provider-anda.example
+MAIL_PORT=587
+MAIL_USERNAME=akun-smtp
+MAIL_PASSWORD=password-atau-app-password-smtp
+MAIL_FROM_ADDRESS=alamat-terverifikasi@domain-anda.example
+MAIL_FROM_NAME="Bengkel Spareparts"
+
+HTTP_PORT=80
+PMA_BIND=127.0.0.1
+PMA_PORT=8081
 ```
 
-**Proses:**
+`DB_ROOT_PASSWORD` bersifat opsional; bila tidak diisi, MySQL memakai `DB_PASSWORD` untuk password root juga. Untuk server production, sebaiknya isi keduanya dengan password kuat yang berbeda.
 
-- Build image dari Dockerfile
-- Start container
-- Run migrations & seeding
-- Set permissions
+Jalankan perintah `key:generate --show` setelah konfigurasi environment dasar tersedia, lalu salin hasilnya ke `APP_KEY`. Jangan memakai `APP_KEY` baru pada instalasi yang sudah berjalan karena data terenkripsi yang ada mungkin tidak bisa dibaca. Simpan `.env` dengan aman dan jangan commit ke Git.
 
----
-
-### ▶️ 2. **START APLIKASI** (Setelah stop/restart server)
+## Jalankan pertama kali
 
 ```bash
-# Windows
-.\docker.bat start
-
-# Linux/Mac/Zima OS
-./docker.sh start
+docker compose config
+docker compose up -d --build
+docker compose exec app php artisan migrate --force
+docker compose exec app php artisan storage:link
+docker compose exec app php artisan optimize
 ```
 
-**Kapan:** Container sudah ada, tinggal start ulang
+Buka `http://IP-SERVER/` atau domain yang diarahkan ke server. Compose menerbitkan aplikasi pada port 80 secara default. Untuk menjalankan di port lain, ubah `HTTP_PORT`.
 
----
+phpMyAdmin tersedia di `http://127.0.0.1:8081` pada host server. Untuk akses dari komputer lokal, buka SSH tunnel, misalnya `ssh -L 8081:127.0.0.1:8081 user@server`, lalu kunjungi alamat tersebut di browser. Login memakai host `db` dan kredensial `DB_USERNAME`/`DB_PASSWORD` dari `.env`. Jangan ubah `PMA_BIND` menjadi `0.0.0.0` pada server publik tanpa perlindungan akses tambahan.
 
-### 🔄 3. **UPDATE KODE** (Edit PHP/Blade/Routes)
+## Email
+
+Aplikasi mengirim email melalui SMTP eksternal yang diatur oleh variabel `MAIL_*` di `.env`; Compose meneruskannya ke container Laravel. Gunakan kredensial SMTP atau app password dari penyedia email, bukan password login biasa. Pastikan penyedia mengizinkan pengiriman dari alamat `MAIL_FROM_ADDRESS`. Tidak ada server email lokal yang menerima dan mengirim email production.
+
+## Update deployment
 
 ```bash
-# Windows
-.\docker.bat update
-
-# Linux/Mac/Zima OS
-./docker.sh update
+git pull
+docker compose up -d --build
+docker compose exec app php artisan migrate --force
+docker compose exec app php artisan optimize
 ```
 
-**Proses:**
-
-- Clear cache
-- Run migrations
-- Rebuild cache
-- Restart PHP-FPM
-
-**TIDAK perlu rebuild image!** ⚡ Cepat (1-2 detik)
-
----
-
-### 🔨 4. **REBUILD IMAGE** (Update composer.json/package.json/Dockerfile)
+Periksa layanan dan log:
 
 ```bash
-# Windows
-.\docker.bat rebuild
-
-# Linux/Mac/Zima OS
-./docker.sh rebuild
+docker compose ps
+docker compose logs -f app web db
 ```
 
-**Kapan:**
+Untuk menghentikan layanan tanpa menghapus data, jalankan `docker compose down`. **Jangan** tambahkan `-v` kecuali memang ingin menghapus database, file upload, dan log pada named volume.
 
-- Tambah/update package composer
-- Tambah/update package npm
-- Ubah Dockerfile
-- Update PHP version
+## Catatan
 
-**Proses:** Build ulang image dari awal (lebih lama)
-
----
-
-### 🧹 5. **CLEANUP** (Hapus container lama yang menumpuk)
-
-```bash
-# Windows
-.\docker.bat cleanup
-
-# Linux/Mac/Zima OS
-./docker.sh cleanup
-```
-
-**Menghapus:**
-
-- Container yang sudah stop
-- Image yang tidak terpakai
-- Volume yang tidak terpakai
-
----
-
-### 🛑 6. **STOP APLIKASI**
-
-```bash
-# Windows
-.\docker.bat stop
-
-# Linux/Mac/Zima OS
-./docker.sh stop
-```
-
----
-
-### 📊 7. **CEK STATUS**
-
-```bash
-# Windows
-.\docker.bat status
-
-# Linux/Mac/Zima OS
-./docker.sh status
-```
-
----
-
-### 📝 8. **LIHAT LOGS**
-
-```bash
-# Container logs
-.\docker.bat logs      # Windows
-./docker.sh logs       # Linux
-
-# Laravel logs
-./docker.sh laravel-logs  # Linux only
-```
-
----
-
-### 💻 9. **AKSES SHELL CONTAINER**
-
-```bash
-# Windows
-.\docker.bat shell
-
-# Linux/Mac/Zima OS
-./docker.sh shell
-```
-
----
-
-### ⚙️ 10. **RUN ARTISAN COMMAND**
-
-```bash
-# Windows
-.\docker.bat artisan migrate
-.\docker.bat artisan db:seed
-
-# Linux/Mac/Zima OS
-./docker.sh artisan migrate
-./docker.sh artisan cache:clear
-```
-
----
-
-## 🎯 Workflow Paling Efisien
-
-### **Skenario 1: Edit Kode PHP/Blade**
-
-```bash
-# Edit file di editor
-# Lalu:
-.\docker.bat update
-```
-
-✅ Tidak perlu rebuild, cukup update!
-
----
-
-### **Skenario 2: Tambah Package Composer**
-
-```bash
-# Edit composer.json
-# Lalu:
-.\docker.bat rebuild
-```
-
-⚠️ Perlu rebuild karena dependencies berubah
-
----
-
-### **Skenario 3: Server Restart**
-
-```bash
-.\docker.bat start
-```
-
-✅ Container sudah ada, tinggal start
-
----
-
-### **Skenario 4: Bersihkan Container Lama**
-
-```bash
-# Setiap 1-2 minggu sekali
-.\docker.bat cleanup
-```
-
-🧹 Hindari penumpukan container
-
----
-
-## ⚡ Tips Performa
-
-### **Gunakan Volume dengan Benar**
-
-✅ Code di volume = no rebuild needed
-✅ Vendor/node_modules di volume = faster install
-
-### **Jangan Rebuild Kalau Tidak Perlu**
-
-❌ Edit PHP → Rebuild (SALAH)
-✅ Edit PHP → Update (BENAR)
-
-### **Cleanup Berkala**
-
-```bash
-# Setiap minggu
-docker system prune -a --volumes -f
-```
-
----
-
-## 🚀 Production di Zima OS
-
-### **Deploy Pertama Kali:**
-
-```bash
-cd /DATA/AppData/gudang-sparepart
-./docker.sh setup
-```
-
-### **Update Kode (Deploy Baru):**
-
-```bash
-# Upload code baru
-# Lalu:
-./docker.sh update
-```
-
-### **Monitor:**
-
-```bash
-./docker.sh status
-./docker.sh logs
-```
-
----
-
-## 📌 Cheat Sheet
-
-| Aksi               | Command   | Rebuild? |
-| ------------------ | --------- | -------- |
-| Edit PHP/Blade     | `update`  | ❌ No    |
-| Edit Routes        | `update`  | ❌ No    |
-| Edit Config        | `update`  | ❌ No    |
-| Tambah Package     | `rebuild` | ✅ Yes   |
-| Edit Dockerfile    | `rebuild` | ✅ Yes   |
-| Update PHP Version | `rebuild` | ✅ Yes   |
-| Migration Baru     | `update`  | ❌ No    |
-| Server Restart     | `start`   | ❌ No    |
-
----
-
-## ⚠️ Troubleshooting
-
-### Container tidak mau stop?
-
-```bash
-docker stop gudang-sparepart-app -t 30
-docker rm gudang-sparepart-app -f
-```
-
-### Image menumpuk?
-
-```bash
-docker images | grep gudang-sparepart
-docker rmi <image-id> -f
-```
-
-### Disk penuh?
-
-```bash
-docker system df
-docker system prune -a --volumes
-```
-
----
-
-**Dibuat untuk:** Gudang Sparepart Management System
-**Platform:** Windows / Linux / Zima OS
+- Port MySQL tidak dipublikasikan ke internet; phpMyAdmin hanya bind ke loopback server secara default.
+- Siapkan backup terjadwal untuk volume `mysql_data` dan `app_storage` sebelum production.
+- Gunakan HTTPS di reverse proxy atau load balancer, lalu set `APP_URL` ke URL HTTPS publik.
+- Migration dijalankan manual pada langkah deploy agar perubahan skema bisa ditinjau sebelum aplikasi menerima trafik baru.

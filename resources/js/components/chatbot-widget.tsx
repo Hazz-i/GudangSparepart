@@ -25,11 +25,12 @@ const ChatbotWidget = () => {
         scrollToBottom();
     }, [messages]);
 
-    const handleSend = async () => {
-        if (inputMessage.trim() && !isLoading) {
+    const handleSend = async (question = inputMessage) => {
+        const trimmedQuestion = question.trim();
+        if (trimmedQuestion && !isLoading) {
             const userMsg: Message = {
                 id: Date.now(),
-                text: inputMessage,
+                text: trimmedQuestion,
                 sender: 'user',
             };
             setMessages((prev) => [...prev, userMsg]);
@@ -38,7 +39,7 @@ const ChatbotWidget = () => {
 
             try {
                 const response = await axios.post('/chatbot/ask', {
-                    question: inputMessage,
+                    question: trimmedQuestion,
                 });
 
                 const botMsg: Message = {
@@ -106,10 +107,7 @@ const ChatbotWidget = () => {
                                     <div className="mt-4 flex flex-wrap justify-center gap-2">
                                         <button
                                             onClick={() => {
-                                                setInputMessage(
-                                                    'Cara booking sparepart',
-                                                );
-                                                handleSend();
+                                                handleSend('Cara booking sparepart');
                                             }}
                                             className="rounded-full border bg-gray-50 px-3 py-1.5 text-xs text-gray-600 hover:bg-gray-100"
                                         >
@@ -117,10 +115,7 @@ const ChatbotWidget = () => {
                                         </button>
                                         <button
                                             onClick={() => {
-                                                setInputMessage(
-                                                    'Produk rem motor',
-                                                );
-                                                handleSend();
+                                                handleSend('Produk rem motor');
                                             }}
                                             className="rounded-full border bg-gray-50 px-3 py-1.5 text-xs text-gray-600 hover:bg-gray-100"
                                         >
@@ -128,10 +123,7 @@ const ChatbotWidget = () => {
                                         </button>
                                         <button
                                             onClick={() => {
-                                                setInputMessage(
-                                                    'Oli motor terbaik',
-                                                );
-                                                handleSend();
+                                                handleSend('Oli motor terbaik');
                                             }}
                                             className="rounded-full border bg-gray-50 px-3 py-1.5 text-xs text-gray-600 hover:bg-gray-100"
                                         >

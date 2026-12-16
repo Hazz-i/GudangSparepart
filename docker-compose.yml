@@ -1,24 +1,90 @@
-version: '3.8'
-
 services:
   app:
-    build: .
-    container_name: gudang-sparepart-app
-    working_dir: /var/www
-    volumes:
-      # # For Deployment on My Zima OS Server
-      # - /DATA/AppData/gudang-sparepart:/var/www
-      # - /DATA/AppData/gudang-sparepart/storage/app:/var/www/storage/app
-      # - /DATA/AppData/gudang-sparepart/storage/logs:/var/www/storage/logs
-      # - /DATA/AppData/gudang-sparepart/vendor:/var/www/vendor
-      # - /DATA/AppData/gudang-sparepart/node_modules:/var/www/resources/js/node_modules
-      - ./:/var/www
-      - ./storage/app:/var/www/storage/app
-      - ./storage/logs:/var/www/storage/logs
-      - ./vendor:/var/www/vendor
-      - ./node_modules:/var/www/resources/js/node_modules
-    ports:
-      - '9090:9090' # PHP-FPM
-      - '5173:5173' # Vite dev server (if needed)
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: gudang-sparepart-app:latest
+    restart: unless-stopped
     env_file:
       - .env
+    environment:
+      DB_CONNECTION: mysql
+      DB_HOST: db
+      DB_PORT: 3306
+      DB_DATABASE: ${DB_DATABASE:-gudang_spareparts}
+      DB_USERNAME: ${DB_USERNAME:-gudang}
+      DB_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in .env}
+    depends_on:
+      db:
+        condition: service_healthy
+    networks:
+      - backend
+    volumes:
+      - app_storage:/var/www/storage/app
+      - app_logs:/var/www/storage/logs
+      - public_assets:/var/www/public
+    healthcheck:
+      test: ["CMD-SHELL", "php artisan about --only=environment >/dev/null 2>&1"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+
+  web:
+    image: nginx:1.27-alpine
+    restart: unless-stopped
+    depends_on:
+      app:
+        condition: service_healthy
+    ports:
+      - "${HTTP_PORT:-80}:80"
+    volumes:
+      - ./docker/nginx/default.conf:/etc/nginx/conf.d/default.conf:ro
+      - public_assets:/var/www/public:ro
+      - app_storage:/var/www/storage/app:ro
+    networks:
+      - backend
+
+  db:
+    image: mysql:8.4
+    restart: unless-stopped
+    environment:
+      MYSQL_DATABASE: ${DB_DATABASE:-gudang_spareparts}
+      MYSQL_USER: ${DB_USERNAME:-gudang}
+      MYSQL_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in .env}
+      MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:-${DB_PASSWORD:?Set DB_PASSWORD in .env}}
+    volumes:
+      - mysql_data:/var/lib/mysql
+    networks:
+      - backend
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p\"$$MYSQL_ROOT_PASSWORD\" --silent"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+
+  phpmyadmin:
+    image: phpmyadmin:5-apache
+    restart: unless-stopped
+    environment:
+      PMA_HOST: db
+      PMA_PORT: 3306
+      UPLOAD_LIMIT: 64M
+    ports:
+      - "${PMA_BIND:-127.0.0.1}:${PMA_PORT:-8081}:80"
+    depends_on:
+      db:
+        condition: service_healthy
+    networks:
+      - backend
+
+networks:
+  backend:
+    driver: bridge
+
+volumes:
+  mysql_data:
+  app_storage:
+  app_logs:
+  public_assets:

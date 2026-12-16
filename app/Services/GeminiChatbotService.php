@@ -215,27 +215,72 @@ class GeminiChatbotService
                   "- Jangan menebak jika data tidak tersedia\n" .
                   "- Gunakan bahasa Indonesia yang baik dan sopan\n" .
                   "- Sertakan harga dan info stok jika relevan\n" .
+                  "- Jawab dengan ringkas dan tuntas dalam maksimal 250 kata. Jangan berhenti di tengah kalimat atau daftar.\n" .
                   "- Jika pertanyaan tidak berhubungan dengan sparepart, jawab dengan sopan bahwa kamu hanya bisa membantu seputar sparepart.";
 
-        // 4. Panggil API Gemini
-        $response = Http::withHeaders([
-            'Content-Type' => 'application/json',
-        ])->post("{$this->baseUrl}?key={$this->apiKey}", [
+        if (empty($this->apiKey)) {
+            return 'Layanan chatbot belum dikonfigurasi. Silakan hubungi admin.';
+        }
+
+        // Minta ruang output yang cukup untuk jawaban lengkap dan retry sekali
+        // bila Gemini memberi tahu bahwa jawaban mencapai batas token.
+        $payload = [
             'contents' => [
                 [
                     'parts' => [
                         ['text' => $prompt]
                     ]
                 ]
-            ]
-        ]);
+            ],
+            'generationConfig' => [
+                'maxOutputTokens' => 4096,
+                'temperature' => 0.7,
+            ],
+        ];
 
-        if (!$response->ok()) {
-            return "Gagal terhubung ke Gemini API: " . $response->body();
+        for ($attempt = 0; $attempt < 2; $attempt++) {
+            try {
+                $response = Http::timeout(90)
+                    ->connectTimeout(15)
+                    ->acceptJson()
+                    ->post("{$this->baseUrl}?key={$this->apiKey}", $payload);
+            } catch (\Throwable $exception) {
+                report($exception);
+                return 'Maaf, koneksi ke layanan chatbot terputus. Silakan coba lagi.';
+            }
+
+            if (!$response->successful()) {
+                report(new \RuntimeException('Gemini API returned HTTP ' . $response->status()));
+                return 'Maaf, layanan chatbot sedang mengalami gangguan. Silakan coba lagi.';
+            }
+
+            $candidate = $response->json('candidates.0');
+            $answer = collect(data_get($candidate, 'content.parts', []))
+                ->pluck('text')
+                ->filter(fn ($part) => is_string($part) && $part !== '')
+                ->implode('');
+            $finishReason = data_get($candidate, 'finishReason');
+
+            if ($finishReason === 'MAX_TOKENS' && $attempt === 0) {
+                $payload['generationConfig']['maxOutputTokens'] = 8192;
+                continue;
+            }
+
+            if ($finishReason === 'MAX_TOKENS') {
+                return $answer !== ''
+                    ? $answer . "\n\n(Jawaban mencapai batas panjang. Silakan tanyakan lanjutannya.)"
+                    : 'Maaf, jawaban terlalu panjang untuk diproses. Coba tanyakan dengan lebih spesifik.';
+            }
+
+            if ($finishReason === 'SAFETY') {
+                return 'Maaf, pertanyaan tersebut tidak dapat dijawab oleh chatbot. Coba tanyakan dengan cara lain.';
+            }
+
+            if ($answer !== '') {
+                return $answer;
+            }
         }
 
-        $data = $response->json();
-        return $data['candidates'][0]['content']['parts'][0]['text']
-            ?? 'Tidak ada respons dari Gemini.';
+        return 'Maaf, tidak ada jawaban dari layanan chatbot. Silakan coba lagi.';
     }
 }

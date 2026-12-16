@@ -1,38 +1,31 @@
-# Dockerfile for Laravel + Node.js (Vite)
-# Use official PHP image with extensions for Laravel
-FROM php:8.4-fpm
+FROM node:22-bookworm AS build
+WORKDIR /var/www
+RUN apt-get update && apt-get install -y --no-install-recommends \
+        php-cli php-mbstring php-xml php-curl php-zip php-sqlite3 unzip \
+    && rm -rf /var/lib/apt/lists/*
+COPY --from=composer:2 /usr/bin/composer /usr/local/bin/composer
+COPY . .
+RUN composer install --no-dev --no-interaction --no-progress --prefer-dist --optimize-autoloader \
+    && npm ci \
+    && npm run build
 
-# Set working directory
+FROM php:8.3-fpm-bookworm AS runtime
 WORKDIR /var/www
 
-# Install system dependencies
-RUN apt-get update \
-    && apt-get install -y \
-        git \
-        curl \
-        libpng-dev \
-        libonig-dev \
-        libxml2-dev \
-        zip \
-        unzip \
-        npm \
-        nodejs \
-    && apt-get clean && rm -rf /var/lib/apt/lists/*
+RUN apt-get update && apt-get install -y --no-install-recommends \
+        libcurl4-openssl-dev libicu-dev libjpeg62-turbo-dev libonig-dev libpng-dev libzip-dev unzip \
+    && docker-php-ext-configure gd --with-jpeg \
+    && docker-php-ext-install -j"$(nproc)" bcmath curl gd intl mbstring opcache pdo_mysql zip \
+    && apt-get purge -y --auto-remove libcurl4-openssl-dev libicu-dev libjpeg62-turbo-dev libonig-dev libpng-dev libzip-dev \
+    && rm -rf /var/lib/apt/lists/*
 
-# Install Composer
-COPY --from=composer:2.8 /usr/bin/composer /usr/bin/composer
+COPY --from=build --chown=www-data:www-data /var/www /var/www
+COPY docker/php/production.ini /usr/local/etc/php/conf.d/zz-production.ini
+COPY docker/php/www.conf /usr/local/etc/php-fpm.d/zz-www.conf
 
-# Copy existing application directory contents
-COPY . /var/www
+RUN mkdir -p storage/app storage/logs bootstrap/cache \
+    && chown -R www-data:www-data storage bootstrap/cache \
+    && chmod -R ug+rwX storage bootstrap/cache
 
-# Install PHP dependencies
-RUN composer install --no-interaction --prefer-dist --optimize-autoloader
-
-# Install Node.js dependencies and build assets
-RUN cd /var/www/resources/js && npm install && npm run build
-
-# Set permissions
-RUN chown -R www-data:www-data /var/www/storage /var/www/bootstrap/cache
-
-EXPOSE 9090
+EXPOSE 9000
 CMD ["php-fpm"]
