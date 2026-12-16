@@ -45,9 +45,12 @@ Jalankan perintah `key:generate --show` setelah konfigurasi environment dasar te
 docker compose config
 docker compose up -d --build
 docker compose exec app php artisan migrate --force
+docker compose exec app php artisan db:seed --force
 docker compose exec app php artisan storage:link
 docker compose exec app php artisan optimize
 ```
+
+Seeder mengisi katalog awal 14 produk beserta foto produk lokal. Foto katalog disalin ke volume upload saat seeding; gambar produk baru dan bukti transaksi yang diunggah setelahnya tetap tersimpan di volume `app_storage`. Jika ingin membuat akun admin saat seed pertama, isi `SEED_ADMIN_NAME`, `SEED_ADMIN_EMAIL`, dan `SEED_ADMIN_PASSWORD` di `.env` sebelum menjalankan perintah seed. Gunakan password kuat dan jangan commit `.env`.
 
 Buka `http://IP-SERVER/` atau domain yang diarahkan ke server. Compose menerbitkan aplikasi pada port 80 secara default. Untuk menjalankan di port lain, ubah `HTTP_PORT`.
 

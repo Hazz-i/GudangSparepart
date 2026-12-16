@@ -13,20 +13,19 @@ class DatabaseSeeder extends Seeder
      */
     public function run(): void
     {
-        // User::factory(10)->create();
+        $admin = config('services.seed_admin');
 
-        User::firstOrCreate(
-            [
-                'email' => 'admin@gmail.com',
-                'name' => 'Admin Toko',
-                'password' => 'inipassword',
-                'email_verified_at' => now(),
-            ]
-        );
+        if (!empty($admin['email']) && !empty($admin['password'])) {
+            User::firstOrCreate(
+                ['email' => $admin['email']],
+                [
+                    'name' => $admin['name'] ?: 'Admin Toko',
+                    'password' => $admin['password'],
+                    'email_verified_at' => now(),
+                ]
+            );
+        }
 
-        // $this->call([
-        //     ProductSeeder::class,
-        //     OrderSeeder::class,
-        // ]);
+        $this->call(ProductSeeder::class);
     }
 }
