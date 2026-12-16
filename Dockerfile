@@ -29,3 +29,9 @@ RUN mkdir -p storage/app storage/logs bootstrap/cache \
 
 EXPOSE 9000
 CMD ["php-fpm"]
+
+FROM nginx:1.27-alpine AS web
+COPY --from=build /var/www/public /var/www/public
+COPY docker/nginx/default.conf /etc/nginx/conf.d/default.conf
+RUN mkdir -p /var/www/storage/app/public \
+    && ln -s /var/www/storage/app/public /var/www/public/storage
